@@ -189,13 +189,11 @@ public class GardenService {
 
         garden.setPlantState(gardenPlantId, state);
 
-        if (state != PlantState.RECOLTEE) {
-            return toGardenDTO(garden);
+        if (state == PlantState.RECOLTEE) {
+            GardenPlant harvestedPlant = garden.findGardenPlant(gardenPlantId);
+            plantArchiveDAO.save(new PlantArchive(harvestedPlant));
+            garden.removePlant(gardenPlantId);
         }
-
-        GardenPlant harvestedPlant = garden.findGardenPlant(gardenPlantId);
-        plantArchiveDAO.save(new PlantArchive(harvestedPlant));
-        garden.removePlant(gardenPlantId);
 
         List<AssociationLinkDTO> associationLinks = recomputeAssociationScore(garden);
         return toGardenDTO(garden, associationLinks);

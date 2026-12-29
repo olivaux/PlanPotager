@@ -38,6 +38,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class GardenServiceTest {
@@ -485,6 +486,24 @@ class GardenServiceTest {
         verify(garden).setPlantState(42L, PlantState.PLANTEE);
         verifyNoInteractions(plantArchiveDAO);
         assertThat(result.id()).isEqualTo(1L);
+    }
+
+    @Test
+    void setPlantState_shouldReturnAssociationLinks_soTheyStayDisplayed() {
+        User user = new User(USER_EMAIL);
+        Garden garden = new Garden("Potager du fond", 2.35, 48.85, user);
+        GardenPlant tomato = garden.addPlant(plantOfSpecies("Tomate"), 0, 0);
+        GardenPlant basil = garden.addPlant(plantOfSpecies("Basilic"), 50, 0);
+        ReflectionTestUtils.setField(tomato, "id", 42L);
+        ReflectionTestUtils.setField(basil, "id", 43L);
+        when(gardenDAO.findById(1L)).thenReturn(Optional.of(garden));
+        when(registryService.getAssociation("Tomate", "Basilic"))
+                .thenReturn(Optional.of(new AssociationDTO("Tomate", "Basilic", true)));
+
+        GardenDTO result = gardenService.setPlantState(USER_EMAIL, 1L, 42L, PlantState.PLANTEE);
+
+        assertThat(result.associationLinks()).hasSize(1);
+        assertThat(result.score()).isEqualTo(10.0);
     }
 
     @Test
