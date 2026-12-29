@@ -628,6 +628,8 @@ title changement d'état d'une plante
 (A Planter) --> (Plantée) :plantation
 (Plantée) --> (A Récolter) :pousse
 (A Récolter) --> (Récoltée) :recolte
+(Plantée) --> (A Planter) :retour (erreur)
+(A Récolter) --> (Plantée) :retour (erreur)
 
 @enduml
 ```

@@ -205,10 +205,12 @@ const STATE_LABELS = {
 
 const STATE_ORDER = ['A_PLANTER', 'PLANTEE', 'A_RECOLTER', 'RECOLTEE']
 
-function nextState(state) {
-  const index = STATE_ORDER.indexOf(state)
-  return index >= 0 && index < STATE_ORDER.length - 1 ? STATE_ORDER[index + 1] : null
-}
+const previousState = computed(
+  () => STATE_ORDER[STATE_ORDER.indexOf(selectedPlant.value?.state) - 1] ?? null,
+)
+const nextState = computed(
+  () => STATE_ORDER[STATE_ORDER.indexOf(selectedPlant.value?.state) + 1] ?? null,
+)
 
 async function loadAll() {
   loading.value = true
@@ -351,22 +353,33 @@ async function applyMatrix() {
   }
 }
 
+// Vrai pendant l'appel au serveur : un double clic ne doit pas faire passer deux etats.
+const changingState = ref(false)
+
 async function changeState(newState) {
-  if (!selectedPlant.value || !newState) {
+  if (!selectedPlant.value || !newState || changingState.value) {
     return
   }
+  // La recolte est le seul changement sans retour possible : la plante est archivee.
+  if (newState === 'RECOLTEE' && !window.confirm('Marquer comme récoltée ? La plante sera retirée du potager.')) {
+    return
+  }
+  const plant = selectedPlant.value
+  changingState.value = true
   try {
-    const gardenPlantId = selectedPlant.value.id
+    const gardenPlantId = plant.id
     garden.value = await setPlantState(gardenId, gardenPlantId, newState)
     if (newState === 'RECOLTEE') {
       // Une plante récoltée est archivée côté serveur : elle disparaît du potager actif.
       plants.value = plants.value.filter((p) => p.id !== gardenPlantId)
       selectedGardenPlantId.value = null
     } else {
-      selectedPlant.value.state = newState
+      plant.state = newState
     }
   } catch {
     error.value = "Impossible de changer l'état de cette plante."
+  } finally {
+    changingState.value = false
   }
 }
 
@@ -514,18 +527,31 @@ async function removeSelectedPlant() {
                 ×
               </button>
             </div>
-            <label class="field">
-              État
-              <select
-                :value="selectedPlant.state"
-                @change="changeState($event.target.value)"
-              >
-                <option :value="selectedPlant.state">{{ STATE_LABELS[selectedPlant.state] }}</option>
-                <option v-if="nextState(selectedPlant.state)" :value="nextState(selectedPlant.state)">
-                  {{ STATE_LABELS[nextState(selectedPlant.state)] }}
-                </option>
-              </select>
-            </label>
+            <div class="state">
+              <span>État : <strong>{{ STATE_LABELS[selectedPlant.state] }}</strong></span>
+              <div class="state-buttons">
+                <button
+                  type="button"
+                  class="btn"
+                  :disabled="!previousState || changingState"
+                  :title="previousState ? `Revenir à l'état : ${STATE_LABELS[previousState]}` : 'Aucun état précédent'"
+                  aria-label="Revenir à l'état précédent"
+                  @click="changeState(previousState)"
+                >
+                  ←
+                </button>
+                <button
+                  v-if="nextState"
+                  type="button"
+                  class="btn state-next"
+                  :disabled="changingState"
+                  :title="`Passer à l'état : ${STATE_LABELS[nextState]}`"
+                  @click="changeState(nextState)"
+                >
+                  {{ STATE_LABELS[nextState] }} →
+                </button>
+              </div>
+            </div>
             <form class="matrix-form" @submit.prevent="applyMatrix">
               <label class="field">
                 Colonnes
@@ -851,8 +877,7 @@ async function removeSelectedPlant() {
 }
 
 /* 16px minimum : en dessous, iOS zoome la page au focus d'un champ. */
-.plant-panel .field input,
-.plant-panel .field select {
+.plant-panel .field input {
   box-sizing: border-box;
   width: 100%;
   height: 40px;
@@ -910,6 +935,32 @@ async function removeSelectedPlant() {
 }
 
 .panel-close:hover {
+  background: var(--accent-bg);
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.state strong {
+  color: var(--text-h);
+}
+
+.state-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.plant-panel .state-buttons .btn {
+  font-size: 16px;
+}
+
+.plant-panel .state-next {
+  flex: 1;
+  border-color: var(--accent-border);
   background: var(--accent-bg);
 }
 

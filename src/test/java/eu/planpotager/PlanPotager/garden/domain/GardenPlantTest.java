@@ -11,6 +11,7 @@ import eu.planpotager.PlanPotager.registry.domain.Variety;
 import eu.planpotager.PlanPotager.user.domain.User;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class GardenPlantTest {
 
@@ -65,13 +66,51 @@ class GardenPlantTest {
     }
 
     @Test
-    void setState_shouldThrow_whenMovingBackwards() {
+    void setState_shouldClearDatePlanted_whenGoingBackToAPlanter() {
         GardenPlant gardenPlant = newGardenPlant();
         gardenPlant.setState(PlantState.PLANTEE);
 
+        gardenPlant.setState(PlantState.A_PLANTER);
+
+        assertThat(gardenPlant.getState()).isEqualTo(PlantState.A_PLANTER);
+        assertThat(gardenPlant.getDatePlanted()).isNull();
+    }
+
+    @Test
+    void setState_shouldKeepDatePlanted_whenGoingBackToPlantee() {
+        GardenPlant gardenPlant = newGardenPlant();
+        LocalDate originalDate = LocalDate.of(2026, 4, 15);
+        gardenPlant.setState(PlantState.PLANTEE);
+        ReflectionTestUtils.setField(gardenPlant, "datePlanted", originalDate);
+        gardenPlant.setState(PlantState.A_RECOLTER);
+
+        gardenPlant.setState(PlantState.PLANTEE);
+
+        assertThat(gardenPlant.getState()).isEqualTo(PlantState.PLANTEE);
+        assertThat(gardenPlant.getDatePlanted()).isEqualTo(originalDate);
+    }
+
+    @Test
+    void setState_shouldThrow_whenGoingBackMoreThanOneState() {
+        GardenPlant gardenPlant = newGardenPlant();
+        gardenPlant.setState(PlantState.PLANTEE);
+        gardenPlant.setState(PlantState.A_RECOLTER);
+
         assertThatThrownBy(() -> gardenPlant.setState(PlantState.A_PLANTER))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(gardenPlant.getState()).isEqualTo(PlantState.PLANTEE);
+        assertThat(gardenPlant.getState()).isEqualTo(PlantState.A_RECOLTER);
+    }
+
+    @Test
+    void setState_shouldThrow_whenGoingBackFromRecoltee() {
+        GardenPlant gardenPlant = newGardenPlant();
+        gardenPlant.setState(PlantState.PLANTEE);
+        gardenPlant.setState(PlantState.A_RECOLTER);
+        gardenPlant.setState(PlantState.RECOLTEE);
+
+        assertThatThrownBy(() -> gardenPlant.setState(PlantState.A_RECOLTER))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(gardenPlant.getState()).isEqualTo(PlantState.RECOLTEE);
     }
 
     @Test

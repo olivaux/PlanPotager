@@ -108,7 +108,10 @@ public class GardenPlant {
         if (!state.canTransitionTo(newState)) {
             throw new IllegalStateException("Cannot transition plant from " + state + " to " + newState);
         }
-        if (newState == PlantState.PLANTEE) {
+        if (newState == PlantState.A_PLANTER) {
+            this.datePlanted = null;
+        } else if (state == PlantState.A_PLANTER) {
+            // Un retour de A_RECOLTER a PLANTEE garde la date de plantation d'origine.
             this.datePlanted = LocalDate.now();
         }
         this.state = newState;
