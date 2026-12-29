@@ -17,6 +17,7 @@ import { usePlantImage, resolveSpeciesImageUrl } from '../../composables/usePlan
 import { useGardenBackground } from '../../composables/useGardenBackground.js'
 import { useAreaShapes } from '../../composables/useAreaShapes.js'
 import { usePageTitle } from '../../composables/usePageTitle.js'
+import MatrixEditor from '../../components/MatrixEditor.vue'
 import StarRating from '../../components/StarRating.vue'
 import {
   ASSOCIATION_COLORS,
@@ -316,40 +317,32 @@ function onStageClick(konvaEvent) {
 
 const MAX_MATRIX_SIZE = 50
 
-const matrixXInput = ref(1)
-const matrixYInput = ref(1)
+// Plantes dont la matrice est en cours d'enregistrement.
+const savingMatrixIds = new Set()
 
-// Les champs suivent la plante selectionnee.
-watch(
-  selectedPlant,
-  (plant) => {
-    matrixXInput.value = plant?.matrixX ?? 1
-    matrixYInput.value = plant?.matrixY ?? 1
-  },
-  { immediate: true },
-)
-
-function isValidMatrixSize(size) {
-  return Number.isInteger(size) && size >= 1 && size <= MAX_MATRIX_SIZE
-}
-
-const canApplyMatrix = computed(
-  () => isValidMatrixSize(matrixXInput.value) && isValidMatrixSize(matrixYInput.value),
-)
-
-async function applyMatrix() {
-  if (!selectedPlant.value || !canApplyMatrix.value) {
+// L'affichage change tout de suite. Les clics faits pendant un enregistrement sont regroupes dans le suivant :
+// les requetes partent une par une et la derniere valeur affichee est toujours celle enregistree.
+async function changeMatrix({ columns, rows }) {
+  const plant = selectedPlant.value
+  let saved = { x: plant.matrixX, y: plant.matrixY }
+  plant.matrixX = columns
+  plant.matrixY = rows
+  if (savingMatrixIds.has(plant.id)) {
     return
   }
+  savingMatrixIds.add(plant.id)
   try {
-    const updated = await updatePlantMatrix(gardenId, selectedPlant.value.id, {
-      x: matrixXInput.value,
-      y: matrixYInput.value,
-    })
-    selectedPlant.value.matrixX = updated.matrixX
-    selectedPlant.value.matrixY = updated.matrixY
+    while (plant.matrixX !== saved.x || plant.matrixY !== saved.y) {
+      const target = { x: plant.matrixX, y: plant.matrixY }
+      await updatePlantMatrix(gardenId, plant.id, target)
+      saved = target
+    }
   } catch {
+    plant.matrixX = saved.x
+    plant.matrixY = saved.y
     error.value = 'Impossible de modifier la quantité de cette plante.'
+  } finally {
+    savingMatrixIds.delete(plant.id)
   }
 }
 
@@ -552,17 +545,12 @@ async function removeSelectedPlant() {
                 </button>
               </div>
             </div>
-            <form class="matrix-form" @submit.prevent="applyMatrix">
-              <label class="field">
-                Colonnes
-                <input v-model.number="matrixXInput" type="number" min="1" :max="MAX_MATRIX_SIZE" step="1" />
-              </label>
-              <label class="field">
-                Lignes
-                <input v-model.number="matrixYInput" type="number" min="1" :max="MAX_MATRIX_SIZE" step="1" />
-              </label>
-              <button type="submit" class="btn" :disabled="!canApplyMatrix">OK</button>
-            </form>
+            <MatrixEditor
+              :columns="selectedPlant.matrixX"
+              :rows="selectedPlant.matrixY"
+              :max="MAX_MATRIX_SIZE"
+              @change="changeMatrix"
+            />
             <button type="button" class="btn panel-remove" @click="removeSelectedPlant">Retirer du potager</button>
           </section>
 
@@ -858,9 +846,12 @@ async function removeSelectedPlant() {
   position: absolute;
   right: 12px;
   bottom: 12px;
-  width: 260px;
+  width: 300px;
   /* Laisse libres les boutons ronds en bas a gauche (12px + 40px + 12px). */
   max-width: calc(100% - 76px);
+  /* Ecran peu haut (telephone en paysage) : le panneau defile au lieu de deborder. */
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
   box-sizing: border-box;
   padding: 16px;
   border-radius: 12px;
@@ -870,18 +861,6 @@ async function removeSelectedPlant() {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.plant-panel .field {
-  font-size: 14px;
-}
-
-/* 16px minimum : en dessous, iOS zoome la page au focus d'un champ. */
-.plant-panel .field input {
-  box-sizing: border-box;
-  width: 100%;
-  height: 40px;
-  font-size: 16px;
 }
 
 .plant-panel .btn {
@@ -967,16 +946,5 @@ async function removeSelectedPlant() {
 .plant-panel .panel-remove {
   border-color: currentColor;
   color: var(--error);
-}
-
-.matrix-form {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-
-.matrix-form .field {
-  flex: 1;
-  min-width: 0;
 }
 </style>
