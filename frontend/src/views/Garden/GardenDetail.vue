@@ -71,6 +71,7 @@ const selectedGardenPlantId = ref(null)
 const selectedPlant = computed(
   () => plants.value.find((p) => p.id === selectedGardenPlantId.value) ?? null,
 )
+const selectedPlantInfo = computed(() => plantsById.value.get(selectedPlant.value?.plantId))
 
 const areaShapes = useAreaShapes(areas, areaFillConfig)
 
@@ -195,6 +196,13 @@ const plantNodes = computed(() =>
   }),
 )
 
+const STATE_LABELS = {
+  A_PLANTER: 'À planter',
+  PLANTEE: 'Plantée',
+  A_RECOLTER: 'À récolter',
+  RECOLTEE: 'Récoltée',
+}
+
 const STATE_ORDER = ['A_PLANTER', 'PLANTEE', 'A_RECOLTER', 'RECOLTEE']
 
 function nextState(state) {
@@ -288,6 +296,18 @@ async function onPlantDragEnd(plant, konvaEvent) {
 
 function selectPlant(plant) {
   selectedGardenPlantId.value = plant.id
+}
+
+function clearSelection() {
+  selectedGardenPlantId.value = null
+}
+
+// Clic dans le vide : le fond, la grille et les zones n'ecoutent pas la souris, la cible est donc le stage lui-meme.
+// Konva n'emet pas de clic a la fin d'un pan : deplacer le plan ne ferme pas le panneau.
+function onStageClick(konvaEvent) {
+  if (konvaEvent.target === konvaEvent.target.getStage()) {
+    clearSelection()
+  }
 }
 
 // --- Matrice de legumes (X colonnes x Y lignes) de la plante selectionnee ---
@@ -384,7 +404,13 @@ async function removeSelectedPlant() {
         @touchend.capture="onTouchEnd"
         @touchcancel.capture="onTouchEnd"
       >
-          <v-stage :config="stageConfig" @wheel="onWheel" @dragmove="onStageDragMove">
+          <v-stage
+            :config="stageConfig"
+            @wheel="onWheel"
+            @dragmove="onStageDragMove"
+            @click="onStageClick"
+            @tap="onStageClick"
+          >
             <v-layer>
               <v-rect :config="backgroundConfig" />
               <v-shape :config="gridConfig" />
@@ -467,31 +493,51 @@ async function removeSelectedPlant() {
           </button>
 
           <section v-if="selectedPlant" class="plant-panel">
-            <h2>{{ plantsById.get(selectedPlant.plantId)?.variety ?? 'Plante' }}</h2>
+            <div class="panel-header">
+              <img
+                v-if="selectedPlantInfo"
+                :src="resolveSpeciesImageUrl(selectedPlantInfo.species)"
+                alt=""
+                class="panel-thumb"
+              />
+              <div class="panel-title">
+                <h2>{{ selectedPlantInfo?.variety ?? 'Plante' }}</h2>
+                <span v-if="selectedPlantInfo" class="panel-species">{{ selectedPlantInfo.species }}</span>
+              </div>
+              <button
+                type="button"
+                class="panel-close"
+                title="Fermer"
+                aria-label="Fermer"
+                @click="clearSelection"
+              >
+                ×
+              </button>
+            </div>
             <label class="field">
               État
               <select
                 :value="selectedPlant.state"
                 @change="changeState($event.target.value)"
               >
-                <option :value="selectedPlant.state">{{ selectedPlant.state }}</option>
+                <option :value="selectedPlant.state">{{ STATE_LABELS[selectedPlant.state] }}</option>
                 <option v-if="nextState(selectedPlant.state)" :value="nextState(selectedPlant.state)">
-                  {{ nextState(selectedPlant.state) }}
+                  {{ STATE_LABELS[nextState(selectedPlant.state)] }}
                 </option>
               </select>
             </label>
             <form class="matrix-form" @submit.prevent="applyMatrix">
               <label class="field">
-                X
+                Colonnes
                 <input v-model.number="matrixXInput" type="number" min="1" :max="MAX_MATRIX_SIZE" step="1" />
               </label>
               <label class="field">
-                Y
+                Lignes
                 <input v-model.number="matrixYInput" type="number" min="1" :max="MAX_MATRIX_SIZE" step="1" />
               </label>
               <button type="submit" class="btn" :disabled="!canApplyMatrix">OK</button>
             </form>
-            <button type="button" class="btn" @click="removeSelectedPlant">Retirer du potager</button>
+            <button type="button" class="btn panel-remove" @click="removeSelectedPlant">Retirer du potager</button>
           </section>
 
           <div
@@ -786,17 +832,90 @@ async function removeSelectedPlant() {
   position: absolute;
   right: 12px;
   bottom: 12px;
-  width: 240px;
-  max-width: calc(100% - 24px);
+  width: 260px;
+  /* Laisse libres les boutons ronds en bas a gauche (12px + 40px + 12px). */
+  max-width: calc(100% - 76px);
   box-sizing: border-box;
-  padding: 12px;
-  border-radius: 6px;
+  padding: 16px;
+  border-radius: 12px;
   border: 1px solid var(--accent-border);
   background: var(--bg);
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+}
+
+.plant-panel .field {
+  font-size: 14px;
+}
+
+/* 16px minimum : en dessous, iOS zoome la page au focus d'un champ. */
+.plant-panel .field input,
+.plant-panel .field select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  font-size: 16px;
+}
+
+.plant-panel .btn {
+  height: 40px;
+  font: inherit;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.panel-thumb {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.panel-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-title h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.panel-species {
+  font-size: 14px;
+}
+
+.panel-close {
+  align-self: flex-start;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px 0 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.panel-close:hover {
+  background: var(--accent-bg);
+}
+
+.plant-panel .panel-remove {
+  border-color: currentColor;
+  color: var(--error);
 }
 
 .matrix-form {
