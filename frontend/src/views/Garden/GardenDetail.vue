@@ -60,7 +60,8 @@ watch(canvasEl, (el, previous) => {
 
 onBeforeUnmount(() => resizeObserver.disconnect())
 
-const { stageConfig, stagePos, scale, onWheel, onStageDragMove } = useKonvaZoomPan(stageSize)
+const { stageConfig, stagePos, scale, onWheel, onStageDragMove, onTouchMove, onTouchEnd } =
+  useKonvaZoomPan(stageSize)
 const { backgroundConfig, gridConfig, areaFillConfig } = useGardenBackground({ stagePos, scale, stageConfig })
 
 const plantsById = computed(() => new Map(ownedPlants.value.map((p) => [p.id, p])))
@@ -374,7 +375,15 @@ async function removeSelectedPlant() {
     <p v-if="loading">Chargement…</p>
 
     <template v-else-if="garden">
-      <div ref="canvasEl" class="canvas-wrapper" @dragover.prevent @drop="onCanvasDrop">
+      <div
+        ref="canvasEl"
+        class="canvas-wrapper"
+        @dragover.prevent
+        @drop="onCanvasDrop"
+        @touchmove.capture="onTouchMove"
+        @touchend.capture="onTouchEnd"
+        @touchcancel.capture="onTouchEnd"
+      >
           <v-stage :config="stageConfig" @wheel="onWheel" @dragmove="onStageDragMove">
             <v-layer>
               <v-rect :config="backgroundConfig" />
@@ -569,6 +578,9 @@ async function removeSelectedPlant() {
   box-sizing: border-box;
   border: none;
   border-radius: 0;
+  /* Pas de zoom ni de defilement natifs : le pinch zoome le stage (useKonvaZoomPan), les boutons restent a l'ecran.
+     La liste du grainetier, conteneur defilant, garde son defilement vertical. */
+  touch-action: none;
 }
 
 .back-to-gardens,
