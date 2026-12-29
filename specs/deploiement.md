@@ -179,7 +179,14 @@ Ne pas modifier les règles déjà ouvertes pour la blockchain, seulement ajoute
 
 Créer un enregistrement DNS `A` dédié, par exemple `alpha.<domaine>` → IP du serveur. Un sous-domaine séparé évite d'interférer avec ce qui existe déjà sur le domaine principal et donne une URL stable pour l'étape [3.6](#36-oauth2-google--client-dédié-à-lalpha) (redirect URI OAuth2).
 
-Pas de nom de domaine disponible pour l'alpha-test ? Pas besoin d'en acheter un : [sslip.io](https://sslip.io) résout automatiquement `alpha.<IP-avec-tirets>.sslip.io` vers l'IP indiquée dans le nom lui-même, sans inscription ni config DNS — un vrai enregistrement DNS public, compatible Certbot. Exemple, pour une IP serveur `203.0.113.5` : `alpha.203-0-113-5.sslip.io`. Remplacer `<domaine>` par ce nom dans tout le reste du document (DNS, [3.6](#36-oauth2-google--client-dédié-à-lalpha), [3.7](#37-vhost-nginx)).
+Pas de nom de domaine disponible pour l'alpha-test ? Pas besoin d'en acheter un : [sslip.io](https://sslip.io) résout automatiquement `<préfixe>.<IP-avec-tirets>.sslip.io` vers l'IP indiquée dans le nom lui-même, sans inscription ni config DNS — un vrai enregistrement DNS public, compatible Certbot.
+
+⚠️ **Avant de choisir `<préfixe>`** (ex. `alpha`), vérifier qu'aucun vhost existant sur le serveur partagé ne déclare déjà ce même `server_name` — sinon Certbot risque de greffer le certificat sur le mauvais fichier au lieu du tien (incident constaté le 2026-10-04, voir [3.7](#37-vhost-nginx)) :
+```bash
+sudo nginx -T | grep -i server_name
+```
+
+**Domaine retenu pour l'alpha-test** : `planpotager-alpha.89-167-102-193.sslip.io` (préfixe `alpha` seul entrait en collision avec un vhost existant de myr, cf. [3.7](#37-vhost-nginx)). Remplacer `<domaine>` par ce nom dans tout le reste du document (DNS, [3.6](#36-oauth2-google--client-dédié-à-lalpha), [3.7](#37-vhost-nginx)).
 
 ### 2.7 Reverse proxy et HTTPS
 
@@ -345,7 +352,9 @@ GOOGLE_CLIENT_SECRET=<client secret correspondant>
 Créer un **nouveau** client OAuth2 dans Google Cloud Console (APIs & Services > Credentials), distinct de celui utilisé en dev local — ne pas réutiliser le client de développement en production :
 
 - Type : Application Web
-- Redirect URI : `https://alpha.<domaine>/login/oauth2/code/google`
+- Redirect URI : `https://planpotager-alpha.89-167-102-193.sslip.io/login/oauth2/code/google`
+
+⚠️ Cette URI doit être **strictement identique**, caractère pour caractère, au domaine réellement configuré dans le vhost Nginx ([3.7](#37-vhost-nginx)) et dans `APP_OAUTH2_SUCCESS_URL` ([3.4](#34-docker-composeprodyml)) — Google refuse la redirection (`redirect_uri_mismatch`) à la moindre différence (tiret vs point, sous-domaine différent, etc.).
 
 ### [x] 3.7 Vhost Nginx
 
@@ -361,7 +370,7 @@ Config confirmée en `sites-available`/`sites-enabled` ([2.7](#27-reverse-proxy-
 ```nginx
 server {
     listen 80;
-    server_name alpha.<domaine>;
+    server_name planpotager-alpha.89-167-102-193.sslip.io;
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -376,10 +385,19 @@ server {
 ```bash
 sudo ln -s /etc/nginx/sites-available/planpotager /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d alpha.<domaine>
+sudo certbot --nginx -d planpotager-alpha.89-167-102-193.sslip.io
 ```
 
 Certbot réécrit le vhost pour rediriger 80→443 et ajoute le certificat.
+
+> **Incident constaté le 2026-10-04** : un premier essai avec `server_name alpha.89.167.102.193.sslip.io` (préfixe `alpha` seul) est entré en collision avec un `server_name` strictement identique déjà déclaré dans `myr-web.conf`. Nginx a silencieusement ignoré le vhost `planpotager` (log `conflicting server name ... ignored`), et Certbot — cherchant quel fichier correspond à ce nom — a greffé le certificat SSL sur `myr-web.conf` au lieu de `planpotager` (deux blocs `server{}` ajoutés en fin de fichier, dupliqués du bloc `default_server` existant). Le bloc `default_server` original de myr n'a pas été altéré, donc aucune interruption de service côté myr, mais **le fichier d'un autre projet a été modifié sans autorisation**, en violation de la consigne de [0.](#0-contexte-et-contraintes). Correction appliquée :
+> ```bash
+> # retirer les 2 blocs ajoutés par Certbot, ne garder que le bloc default_server original
+> sudo nano /etc/nginx/sites-available/myr-web.conf
+> # supprimer le certificat mal attribué
+> sudo certbot delete --cert-name alpha.89.167.102.193.sslip.io
+> ```
+> Le préfixe `alpha` a ensuite été remplacé par `planpotager-alpha` (nom unique) avant de refaire le vhost et Certbot. **Leçon retenue** : toujours vérifier l'absence de collision de `server_name` avant de créer le DNS ([2.6](#26-nom-de-domaine)), pas seulement avant de lancer Certbot.
 
 ### 3.8 Premier lancement
 
