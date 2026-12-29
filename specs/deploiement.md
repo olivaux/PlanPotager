@@ -221,7 +221,7 @@ Deux points à corriger dans le code avant le premier déploiement (aucun des de
 
 1. **`app.oauth2-success-url`** ([application.properties:33](../src/main/resources/application.properties)) est actuellement codé en dur sur `http://localhost:5173/profile`. Le templater en variable d'environnement, comme le reste du fichier (`${SERVER_PORT:8080}`) :
    ```properties
-   app.oauth2-success-url=${APP_OAUTH2_SUCCESS_URL:http://localhost:5173/profile}
+   app.oauth2-success-url=${APP_OAUTH2_SUCCESS_URL:http://localhost:5173/}
    ```
 2. **Profil actif en production** : ne pas laisser `spring.profiles.active=local,dev` actif (le profil `dev` active les logs SQL, `local` attend un fichier de secrets qui n'existe pas sur le serveur). La variable d'environnement `SPRING_PROFILES_ACTIVE` prime sur la valeur du fichier — il suffit de la définir vide ou absente de tout profil `local`/`dev` dans `docker-compose.prod.yml` (voir [3.4](#34-docker-composeprodyml)), comme déjà indiqué en commentaire dans le fichier.
 
@@ -293,7 +293,7 @@ services:
       - DB_PASSWORD=${DB_PASSWORD}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
-      - APP_OAUTH2_SUCCESS_URL=https://alpha.<domaine>/profile
+      - APP_OAUTH2_SUCCESS_URL=https://alpha.<domaine>/
     depends_on:
       - mysql
     logging:
@@ -407,7 +407,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml logs -f app
 ```
 
-Vérifications : `https://alpha.<domaine>/` charge le SPA, `https://alpha.<domaine>/api/registry/...` répond, et le flux de connexion Google (bouton login → redirection Google → retour sur `/profile`) fonctionne de bout en bout.
+Vérifications : `https://alpha.<domaine>/` charge le SPA, `https://alpha.<domaine>/api/registry/...` répond, et le flux de connexion Google (bouton login → redirection Google → retour sur l'accueil `/`) fonctionne de bout en bout.
 
 ## 4. Mise à jour de l'application
 

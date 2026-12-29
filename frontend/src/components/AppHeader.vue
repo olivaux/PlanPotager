@@ -13,7 +13,7 @@ const pageTitle = computed(() => dynamicTitle.value ?? route.meta.title ?? '')
 
 <template>
   <header class="app-header">
-    <RouterLink :to="{ name: 'garden-list' }" class="app-header-logo">
+    <RouterLink :to="{ name: 'home' }" class="app-header-logo" title="Accueil" aria-label="Accueil">
       <img :src="logo" alt="PlanPotager" />
     </RouterLink>
 

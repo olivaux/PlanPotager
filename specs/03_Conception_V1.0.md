@@ -272,6 +272,7 @@ Correspondance boundaries → composants Vue :
 
 | Boundary (analyse) | Composant Vue           | Route           |
 | -------------------- | ------------------------- | ----------------- |
+| HomeUI             | Home/Home.vue           | / (accueil : Mes Potagers, Mes Plantes, Articles) |
 | LoginUI            | Auth/Login.vue          | /login (déclenche `GET /oauth2/authorization/google`) |
 | ProfileUI          | Profile/Profile.vue     | /profile        |
 | AddPlantUI         | Plant/AddPlant.vue      | /plant/add      |

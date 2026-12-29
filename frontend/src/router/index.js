@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../composables/useAuthStore.js'
+import Home from '../views/Home/Home.vue'
 import AuthAction from '../views/Auth/AuthAction.vue'
 import Profile from '../views/Profile/Profile.vue'
 import EditProfile from '../views/Profile/EditProfile.vue'
@@ -13,6 +14,7 @@ import GardenDetail from '../views/Garden/GardenDetail.vue'
 // Les routes des vues
 const routes = [
   // meta.title : titre affiché dans l'entête (les vues de potager le complètent avec le nom du potager)
+  { path: '/', name: 'home', component: Home, meta: { requiresAuth: true, title: 'Accueil' } },
   { path: '/signup', name: 'signup', component: AuthAction, meta: { mode: 'signup', title: 'Créer un compte' } },
   { path: '/login', name: 'login', component: AuthAction, meta: { mode: 'login', title: 'Se connecter' } },
   { path: '/profile', name: 'profile', component: Profile, meta: { requiresAuth: true, title: 'Mon profil' } },
@@ -37,13 +39,9 @@ router.beforeEach(async (to) => {
     await fetchCurrentUser()
   }
 
-  if (to.path === '/') {
-    return { path: isAuthenticated.value ? '/profile' : '/login' }
-  }
-
   const isAuthRoute = to.path === '/login' || to.path === '/signup'
   if (isAuthRoute && isAuthenticated.value) {
-    return { path: '/profile' }
+    return { path: '/' }
   }
 
   if (to.meta.requiresAuth && !isAuthenticated.value) {
